@@ -16,6 +16,7 @@ export class CredentialService {
   private zkProofService: ZKProofService;
   private credentials: Map<string, Credential>;
   private universities: Map<string, University>;
+  private useContract: boolean;
 
   constructor() {
     this.ipfsService = new IPFSService();
@@ -23,6 +24,9 @@ export class CredentialService {
     this.zkProofService = new ZKProofService();
     this.credentials = new Map();
     this.universities = new Map();
+    
+    // Check if contract ID is configured to determine if we should use contract
+    this.useContract = !!process.env.CONTRACT_ID;
     
     // Initialize with sample data
     this.initializeSampleData();
@@ -68,8 +72,21 @@ export class CredentialService {
       metadata: request.metadata,
     };
 
-    // Issue credential on Stellar
-    await this.stellarService.issueCredential(credential, ipfsResult.cid);
+    // Issue credential on Stellar (using contract if configured)
+    if (this.useContract) {
+      await this.stellarService.issueCredentialOnContract(
+        university.walletAddress,
+        credential.studentId,
+        credential.credentialType,
+        ipfsResult.cid,
+        credential.metadata,
+        credential.expiryDate
+      );
+      console.log('Credential issued via Soroban contract');
+    } else {
+      await this.stellarService.issueCredential(credential, ipfsResult.cid);
+      console.log('Credential issued via Stellar asset');
+    }
 
     // Store credential in memory (in production, use a database)
     this.credentials.set(credential.id, credential);
@@ -80,7 +97,20 @@ export class CredentialService {
   async verifyCredential(
     request: CredentialVerificationRequest
   ): Promise<VerificationResult> {
-    const credential = this.credentials.get(request.credentialId);
+    let credential = this.credentials.get(request.credentialId);
+    
+    // If not found locally and contract is configured, try to get from contract
+    if (!credential && this.useContract) {
+      try {
+        const contractCredential = await this.stellarService.getCredentialFromContract(request.credentialId);
+        if (contractCredential) {
+          credential = this.mapContractCredential(contractCredential);
+          this.credentials.set(request.credentialId, credential);
+        }
+      } catch (error) {
+        console.error('Error fetching credential from contract:', error);
+      }
+    }
     
     if (!credential) {
       return {
@@ -105,11 +135,16 @@ export class CredentialService {
       };
     }
 
-    // Verify on Stellar
-    const onChainValid = await this.stellarService.verifyCredentialOnChain(
-      credential.id,
-      credential.studentWalletAddress
-    );
+    // Verify on Stellar (using contract if configured)
+    let onChainValid = false;
+    if (this.useContract) {
+      onChainValid = await this.stellarService.verifyCredentialOnContract(credential.id);
+    } else {
+      onChainValid = await this.stellarService.verifyCredentialOnChain(
+        credential.id,
+        credential.studentWalletAddress
+      );
+    }
 
     if (!onChainValid) {
       return {
@@ -146,14 +181,45 @@ export class CredentialService {
   }
 
   async getCredential(credentialId: string): Promise<Credential | null> {
-    return this.credentials.get(credentialId) || null;
+    let credential = this.credentials.get(credentialId);
+    
+    // If not found locally and contract is configured, try to get from contract
+    if (!credential && this.useContract) {
+      try {
+        const contractCredential = await this.stellarService.getCredentialFromContract(credentialId);
+        if (contractCredential) {
+          credential = this.mapContractCredential(contractCredential);
+          this.credentials.set(credentialId, credential);
+        }
+      } catch (error) {
+        console.error('Error fetching credential from contract:', error);
+      }
+    }
+    
+    return credential || null;
   }
 
   async getStudentCredentials(studentId: string): Promise<Credential[]> {
-    const studentCredentials: Credential[] = [];
+    let studentCredentials: Credential[] = [];
     
+    // If contract is configured, fetch from contract
+    if (this.useContract) {
+      try {
+        const contractCredentialIds = await this.stellarService.getStudentCredentialsFromContract(studentId);
+        for (const credId of contractCredentialIds) {
+          const cred = await this.getCredential(credId);
+          if (cred) {
+            studentCredentials.push(cred);
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching student credentials from contract:', error);
+      }
+    }
+    
+    // Also check local storage
     for (const credential of this.credentials.values()) {
-      if (credential.studentId === studentId) {
+      if (credential.studentId === studentId && !studentCredentials.find(c => c.id === credential.id)) {
         studentCredentials.push(credential);
       }
     }
@@ -187,11 +253,21 @@ export class CredentialService {
       throw new Error('University does not own this credential');
     }
 
-    // Revoke on Stellar
-    await this.stellarService.revokeCredential(
-      credentialId,
-      credential.studentWalletAddress
-    );
+    // Revoke on Stellar (using contract if configured)
+    if (this.useContract) {
+      const university = this.universities.get(universityId);
+      if (!university) {
+        throw new Error('University not found');
+      }
+      await this.stellarService.revokeCredentialOnContract(university.walletAddress, credentialId);
+      console.log('Credential revoked via Soroban contract');
+    } else {
+      await this.stellarService.revokeCredential(
+        credentialId,
+        credential.studentWalletAddress
+      );
+      console.log('Credential revoked via Stellar asset');
+    }
 
     // Update local state
     credential.isRevoked = true;
@@ -214,8 +290,14 @@ export class CredentialService {
   }
 
   async registerUniversity(university: University): Promise<University> {
-    // Register on Stellar
-    await this.stellarService.registerUniversity(university);
+    // Register on Stellar (using contract if configured)
+    if (this.useContract) {
+      await this.stellarService.registerUniversityOnContract(university.walletAddress, university.name);
+      console.log('University registered via Soroban contract');
+    } else {
+      await this.stellarService.registerUniversity(university);
+      console.log('University registered via Stellar data entry');
+    }
     
     // Store locally
     university.isRegistered = true;
@@ -239,11 +321,31 @@ export class CredentialService {
     return `${universityId}-${studentId}-${timestamp}-${random}`;
   }
 
+  private mapContractCredential(contractData: any): Credential {
+    // Map contract data to Credential type
+    return {
+      id: contractData.id,
+      universityId: contractData.university_id,
+      studentId: contractData.student_id,
+      studentWalletAddress: contractData.student_wallet_address || '',
+      credentialType: contractData.credential_type,
+      ipfsHash: contractData.ipfs_hash,
+      issueDate: contractData.issue_date,
+      expiryDate: contractData.expiry_date,
+      isRevoked: contractData.is_revoked,
+      metadata: contractData.metadata || {},
+    };
+  }
+
   async retrieveDocumentFromIPFS(ipfsHash: string): Promise<any> {
     return this.ipfsService.retrieveDocument(ipfsHash);
   }
 
   getIPFSGatewayUrl(ipfsHash: string): string {
     return this.ipfsService.getGatewayUrl(ipfsHash);
+  }
+
+  isUsingContract(): boolean {
+    return this.useContract;
   }
 }

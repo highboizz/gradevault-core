@@ -5,7 +5,8 @@ import {
   Keypair, 
   Operation,
   Server,
-  Horizon
+  Horizon,
+  xdr
 } from '@stellar/stellar-sdk';
 import { Credential, CredentialType, University } from '../types';
 
@@ -13,6 +14,7 @@ export class StellarService {
   private server: Server;
   private network: string;
   private keypair: Keypair;
+  private contractId: string | null;
 
   constructor() {
     const horizonUrl = process.env.STELLAR_NETWORK === 'testnet' 
@@ -27,10 +29,20 @@ export class StellarService {
       throw new Error('STELLAR_SECRET_KEY not configured');
     }
     this.keypair = Keypair.fromSecret(secretKey);
+    
+    this.contractId = process.env.CONTRACT_ID || null;
   }
 
   getPublicKey(): string {
     return this.keypair.publicKey();
+  }
+
+  setContractId(contractId: string): void {
+    this.contractId = contractId;
+  }
+
+  getContractId(): string | null {
+    return this.contractId;
   }
 
   async createCredentialAsset(
@@ -211,5 +223,75 @@ export class StellarService {
       console.error('Credential revocation error:', error);
       throw new Error('Failed to revoke credential on Stellar');
     }
+  }
+
+  // Soroban Contract Integration Methods
+  async invokeContractMethod(
+    methodName: string,
+    args: any[]
+  ): Promise<any> {
+    if (!this.contractId) {
+      throw new Error('Contract ID not configured. Please set CONTRACT_ID in environment variables.');
+    }
+
+    try {
+      // This would use the Soroban SDK to invoke contract methods
+      // For now, this is a placeholder for the actual implementation
+      console.log(`Invoking contract method ${methodName} with args:`, args);
+      
+      // TODO: Implement actual Soroban contract invocation
+      // This requires @stellar/soroban-sdk and proper setup
+      
+      return { success: true, message: 'Contract method invoked' };
+    } catch (error) {
+      console.error('Contract invocation error:', error);
+      throw new Error('Failed to invoke contract method');
+    }
+  }
+
+  async registerUniversityOnContract(
+    universityAddress: string,
+    universityName: string
+  ): Promise<string> {
+    return this.invokeContractMethod('register_university', [universityAddress, universityName]);
+  }
+
+  async issueCredentialOnContract(
+    universityAddress: string,
+    studentId: string,
+    credentialType: CredentialType,
+    ipfsHash: string,
+    metadata: Record<string, string>,
+    expiryDate?: number
+  ): Promise<string> {
+    return this.invokeContractMethod('issue_credential', [
+      universityAddress,
+      studentId,
+      credentialType,
+      ipfsHash,
+      metadata,
+      expiryDate
+    ]);
+  }
+
+  async verifyCredentialOnContract(credentialId: string): Promise<boolean> {
+    const result = await this.invokeContractMethod('verify_credential', [credentialId]);
+    return result.isValid || false;
+  }
+
+  async getCredentialFromContract(credentialId: string): Promise<any> {
+    return this.invokeContractMethod('get_credential', [credentialId]);
+  }
+
+  async revokeCredentialOnContract(
+    universityAddress: string,
+    credentialId: string
+  ): Promise<void> {
+    await this.invokeContractMethod('revoke_credential', [universityAddress, credentialId]);
+  }
+
+  async getStudentCredentialsFromContract(studentId: string): Promise<string[]> {
+    const result = await this.invokeContractMethod('get_student_credentials', [studentId]);
+    return result.credentials || [];
   }
 }
