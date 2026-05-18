@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GradeVault - Tamper-Proof Academic Records</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            font-size: 3rem;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.2rem;
+            opacity: 0.9;
+        }
+
+        .tabs {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 30px;
+        }
+
+        .tab {
+            padding: 12px 24px;
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .tab:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .tab.active {
+            background: white;
+            color: #667eea;
+            font-weight: bold;
+        }
+
+        .panel {
+            display: none;
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        .panel.active {
+            display: block;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .btn:hover {
+            background: #5568d3;
+        }
+
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .result {
+            margin-top: 20px;
+            padding: 20px;
+            border-radius: 8px;
+            display: none;
+        }
+
+        .result.success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+
+        .result.error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+
+        .credential-list {
+            margin-top: 20px;
+        }
+
+        .credential-card {
+            background: #f8f9fa;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 15px;
+        }
+
+        .credential-card h3 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .credential-card p {
+            margin: 5px 0;
+            color: #555;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .badge.valid {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .badge.revoked {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 2rem;
+            }
+
+            .tabs {
+                flex-direction: column;
+            }
+
+            .panel {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎓 GradeVault</h1>
+            <p>Tamper-Proof Academic Records on Stellar</p>
+        </div>
+
+        <div class="tabs">
+            <button class="tab active" onclick="showPanel('university')">University</button>
+            <button class="tab" onclick="showPanel('student')">Student</button>
+            <button class="tab" onclick="showPanel('employer')">Employer</button>
+        </div>
+
+        <!-- University Panel -->
+        <div id="university" class="panel active">
+            <h2>University Dashboard</h2>
+            <div style="margin-top: 20px;">
+                <h3>Issue Credential</h3>
+                <form id="issueCredentialForm">
+                    <div class="form-group">
+                        <label for="studentId">Student ID</label>
+                        <input type="text" id="studentId" required placeholder="e.g., STU12345">
+                    </div>
+                    <div class="form-group">
+                        <label for="studentWallet">Student Wallet Address</label>
+                        <input type="text" id="studentWallet" required placeholder="Stellar wallet address">
+                    </div>
+                    <div class="form-group">
+                        <label for="credentialType">Credential Type</label>
+                        <select id="credentialType" required>
+                            <option value="TRANSCRIPT">Transcript</option>
+                            <option value="DEGREE">Degree</option>
+                            <option value="CERTIFICATE">Certificate</option>
+                            <option value="COURSE_COMPLETION">Course Completion</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="degreeName">Degree Name</label>
+                        <input type="text" id="degreeName" placeholder="e.g., Bachelor of Science">
+                    </div>
+                    <div class="form-group">
+                        <label for="major">Major</label>
+                        <input type="text" id="major" placeholder="e.g., Computer Science">
+                    </div>
+                    <div class="form-group">
+                        <label for="gpa">GPA</label>
+                        <input type="text" id="gpa" placeholder="e.g., 3.8">
+                    </div>
+                    <div class="form-group">
+                        <label for="graduationDate">Graduation Date</label>
+                        <input type="text" id="graduationDate" placeholder="e.g., 2024-05-15">
+                    </div>
+                    <button type="submit" class="btn">Issue Credential</button>
+                </form>
+                <div id="issueResult" class="result"></div>
+            </div>
+        </div>
+
+        <!-- Student Panel -->
+        <div id="student" class="panel">
+            <h2>Student Portal</h2>
+            <div style="margin-top: 20px;">
+                <div class="form-group">
+                    <label for="studentWalletView">Your Wallet Address</label>
+                    <input type="text" id="studentWalletView" placeholder="Enter your wallet address">
+                </div>
+                <button onclick="loadStudentCredentials()" class="btn">Load Credentials</button>
+                <div id="studentCredentials" class="credential-list"></div>
+            </div>
+        </div>
+
+        <!-- Employer Panel -->
+        <div id="employer" class="panel">
+            <h2>Employer Verification Portal</h2>
+            <div style="margin-top: 20px;">
+                <h3>Verify Credential</h3>
+                <form id="verifyCredentialForm">
+                    <div class="form-group">
+                        <label for="credentialId">Credential ID</label>
+                        <input type="text" id="credentialId" required placeholder="Enter credential ID">
+                    </div>
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="useZKProof">
+                            Use Zero-Knowledge Proof (Privacy-Preserving)
+                        </label>
+                    </div>
+                    <button type="submit" class="btn">Verify Credential</button>
+                </form>
+                <div id="verifyResult" class="result"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:3000/api';
+
+        function showPanel(panelId) {
+            document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.getElementById(panelId).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        function showResult(elementId, message, isSuccess) {
+            const result = document.getElementById(elementId);
+            result.className = 'result ' + (isSuccess ? 'success' : 'error');
+            result.textContent = message;
+            result.style.display = 'block';
+        }
+
+        // Issue Credential
+        document.getElementById('issueCredentialForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const data = {
+                universityId: 'uni-001',
+                studentId: document.getElementById('studentId').value,
+                studentWalletAddress: document.getElementById('studentWallet').value,
+                credentialType: document.getElementById('credentialType').value,
+                documentData: {
+                    transcript: 'Sample transcript data'
+                },
+                metadata: {
+                    degreeName: document.getElementById('degreeName').value,
+                    major: document.getElementById('major').value,
+                    gpa: document.getElementById('gpa').value,
+                    graduationDate: document.getElementById('graduationDate').value,
+                    institutionName: 'Tech University'
+                }
+            };
+
+            try {
+                const response = await fetch(`${API_BASE}/university/issue-credential`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+                
+                if (result.success) {
+                    showResult('issueResult', `Credential issued successfully! ID: ${result.credential.id}`, true);
+                } else {
+                    showResult('issueResult', 'Failed to issue credential', false);
+                }
+            } catch (error) {
+                showResult('issueResult', 'Error: ' + error.message, false);
+            }
+        });
+
+        // Load Student Credentials
+        async function loadStudentCredentials() {
+            const walletAddress = document.getElementById('studentWalletView').value;
+            
+            if (!walletAddress) {
+                alert('Please enter your wallet address');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/student/credentials/${walletAddress}`);
+                const result = await response.json();
+
+                const container = document.getElementById('studentCredentials');
+                
+                if (result.success && result.credentials.length > 0) {
+                    container.innerHTML = result.credentials.map(cred => `
+                        <div class="credential-card">
+                            <h3>${cred.credentialType}</h3>
+                            <p><strong>ID:</strong> ${cred.id}</p>
+                            <p><strong>Issue Date:</strong> ${new Date(cred.issueDate).toLocaleDateString()}</p>
+                            <p><strong>Status:</strong> <span class="badge ${cred.isRevoked ? 'revoked' : 'valid'}">${cred.isRevoked ? 'Revoked' : 'Valid'}</span></p>
+                            <p><strong>IPFS Hash:</strong> ${cred.ipfsHash}</p>
+                        </div>
+                    `).join('');
+                } else {
+                    container.innerHTML = '<p>No credentials found</p>';
+                }
+            } catch (error) {
+                document.getElementById('studentCredentials').innerHTML = '<p>Error loading credentials</p>';
+            }
+        }
+
+        // Verify Credential
+        document.getElementById('verifyCredentialForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const credentialId = document.getElementById('credentialId').value;
+            const useZKProof = document.getElementById('useZKProof').checked;
+
+            const data = {
+                credentialId,
+                includeZKProof: useZKProof,
+                revealFields: useZKProof ? ['degreeName', 'major'] : []
+            };
+
+            try {
+                const response = await fetch(`${API_BASE}/employer/verify`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+                
+                if (result.success && result.result.isValid) {
+                    const cred = result.result.credential;
+                    showResult('verifyResult', 
+                        `✓ Credential is valid!\nType: ${cred.credentialType}\nUniversity: ${cred.universityId}\nIssue Date: ${new Date(cred.issueDate).toLocaleDateString()}`, 
+                        true
+                    );
+                } else {
+                    showResult('verifyResult', `✗ Credential verification failed: ${result.result.reason || 'Unknown reason'}`, false);
+                }
+            } catch (error) {
+                showResult('verifyResult', 'Error: ' + error.message, false);
+            }
+        });
+    </script>
+</body>
+</html>
